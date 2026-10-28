@@ -1,0 +1,36 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "ESP32-S3: Test C Core",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/tools/test-core.ps1"],
+      "group": "test",
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "ESP32-S3: Build",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/tools/idf.ps1", "build"],
+      "group": {"kind": "build", "isDefault": true},
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "ESP32-S3: Flash and Monitor",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/tools/idf.ps1", "-p", "${input:serialPort}", "flash", "monitor"],
+      "problemMatcher": []
+    },
+    {
+      "label": "ESP32-S3: Menuconfig",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/tools/idf.ps1", "menuconfig"],
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [{"id": "serialPort", "type": "promptString", "description": "ESP32-S3 serial port, e.g. COM5"}]
+}

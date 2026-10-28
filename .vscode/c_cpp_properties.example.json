@@ -1,0 +1,10 @@
+{
+  "configurations": [{
+    "name": "ESP32-S3",
+    "compileCommands": "${workspaceFolder}/build/compile_commands.json",
+    "includePath": ["${workspaceFolder}/main", "${workspaceFolder}/build/config"],
+    "cStandard": "c17",
+    "cppStandard": "c++23"
+  }],
+  "version": 4
+}

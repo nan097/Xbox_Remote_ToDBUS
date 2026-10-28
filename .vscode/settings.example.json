@@ -1,0 +1,11 @@
+{
+  "idf.buildPath": "${workspaceFolder}/build",
+  "idf.adapterTargetName": "esp32s3",
+  "idf.flashType": "UART",
+  "C_Cpp.intelliSenseEngine": "default",
+  "stm32cube-ide-clangd.enable": false,
+  "cmake.configureOnOpen": false,
+  "cmake.configureOnEdit": false,
+  "makefile.configureOnOpen": false,
+  "idf.customExtraVars": {"IDF_TARGET": "esp32s3"}
+}

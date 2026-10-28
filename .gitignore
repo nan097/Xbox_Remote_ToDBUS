@@ -1,0 +1,12 @@
+# 编译结果和本机配置不上传。
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+tests/.tools/
+tests/build/
+*-build.log
+component-setup.log
+*.log
+.vscode/settings.json
+.vscode/c_cpp_properties.json

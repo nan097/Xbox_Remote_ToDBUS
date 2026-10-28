@@ -1,0 +1,56 @@
+menu "DuneFox XUSB to DBUS bridge"
+config DUNEFOX_DBUS_PERIOD_MS
+    int "DBUS frame interval (ms)"
+    range 5 100
+    default 14
+config DUNEFOX_REPORT_TIMEOUT_MS
+    int "Valid XUSB report timeout (ms)"
+    range 20 1000
+    default 100
+    help
+        Stop DBUS and disarm when no valid input reports arrive. USB
+        receiver presence alone never refreshes this timeout.
+config DUNEFOX_ACTIVITY_TIMEOUT_MS
+    int "Unchanged input lease (ms)"
+    range 100 10000
+    default 2000
+    help
+        Disarm even if the receiver repeats identical controls. Holding a
+        perfectly constant command also expires this conservative lease.
+        Re-arm with START after centering controls. This is not proof of
+        wireless connectivity; verify the real receiver's disconnect behavior.
+config DUNEFOX_DEADZONE
+    int "Per-axis stick deadzone (raw XUSB units)"
+    range 0 16000
+    default 3000
+config DUNEFOX_INVERT_CH0
+    bool "Invert CH0 / right stick X"
+    default n
+config DUNEFOX_INVERT_CH1
+    bool "Invert CH1 / right stick Y"
+    default n
+config DUNEFOX_INVERT_CH2
+    bool "Invert CH2 / left stick X"
+    default n
+config DUNEFOX_INVERT_CH3
+    bool "Invert CH3 / left stick Y"
+    default n
+config DUNEFOX_SWITCH_IDLE
+    int "S1/S2 when LB/RB released (1=up, 2=down, 3=middle)"
+    range 1 3
+    default 2
+config DUNEFOX_SWITCH_PRESSED
+    int "S1/S2 when LB/RB pressed (1=up, 2=down, 3=middle)"
+    range 1 3
+    default 1
+config DUNEFOX_WHEEL_VALUE
+    int "Bytes 16-17 (1024=centered wheel, 0=reserved zero)"
+    range 0 65535
+    default 1024
+config DUNEFOX_TRACE_USB
+    bool "Log USB interrupt packets (at most 2 per second)"
+    default n
+    help
+        Check actual receiver reports, including non-input reports. No
+        rumble or LED initialization commands are sent by this driver.
+endmenu
