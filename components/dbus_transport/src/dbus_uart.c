@@ -1,5 +1,5 @@
-#include "dbus_uart.h"
-#include "board_config.h"
+#include "dbus_transport/dbus_uart.h"
+#include "dbus_uart_config.h"
 #include "freertos/FreeRTOS.h"
 esp_err_t dbus_uart_init(void)
 {

@@ -1,5 +1,5 @@
 #include "esp_err.h"
-#include "bridge_app.h"
+#include "app/bridge_app.h"
 
 void app_main(void)
 {

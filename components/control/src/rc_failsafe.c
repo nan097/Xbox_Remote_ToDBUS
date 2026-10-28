@@ -1,4 +1,5 @@
-#include "rc_failsafe.h"
+#include "control/rc_failsafe.h"
+#include "protocol/xbox_parser.h"
 void rc_failsafe_init(rc_failsafe_t *rc, const rc_failsafe_config_t *config)
 {
     *rc = (rc_failsafe_t){.config = *config, .status = RC_DISCONNECTED};

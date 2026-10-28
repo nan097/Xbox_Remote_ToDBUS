@@ -1,4 +1,4 @@
-#include "xbox_parser.h"
+#include "protocol/xbox_parser.h"
 static uint16_t read_u16(const uint8_t *p)
 {
     return (uint16_t)p[0] | ((uint16_t)p[1] << 8);

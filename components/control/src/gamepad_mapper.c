@@ -1,4 +1,5 @@
-#include "gamepad_mapper.h"
+#include "control/gamepad_mapper.h"
+#include <stddef.h>
 uint16_t gamepad_map_axis(int16_t raw, uint16_t deadzone, bool invert)
 {
     int32_t value = raw;

@@ -1,4 +1,4 @@
-#include "xusb_descriptors.h"
+#include "xusb/xusb_descriptors.h"
 
 bool xusb_find_endpoints(const uint8_t *config, size_t size, xusb_endpoint_info_t *out)
 {

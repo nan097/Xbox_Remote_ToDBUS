@@ -1,11 +1,12 @@
 #include <stdio.h>
+#include "test_case.h"
 #include <string.h>
 #include <limits.h>
-#include "xbox_parser.h"
-#include "gamepad_mapper.h"
-#include "dbus_protocol.h"
-#include "rc_failsafe.h"
-#include "xusb_descriptors.h"
+#include "protocol/xbox_parser.h"
+#include "control/gamepad_mapper.h"
+#include "protocol/dbus_protocol.h"
+#include "control/rc_failsafe.h"
+#include "xusb/xusb_descriptors.h"
 
 #define CHECK(x) do { if (!(x)) { printf("FAIL %s:%d: %s\n", __func__, __LINE__, #x); return false; } } while (0)
 
@@ -222,7 +223,7 @@ static bool test_descriptors(void)
 }
 int main(void)
 {
-    struct { const char *name; bool (*run)(void); } tests[] = {
+    const test_case_t tests[] = {
         {"XUSB parser", test_parser}, {"all int16 axis values", test_axis_exhaustive},
         {"DBUS golden and 10000 independent decodes", test_dbus}, {"channel mapping", test_mapping},
         {"neutral arming and BACK precedence", test_arming}, {"timeout and late reports", test_report_timeout},

@@ -1,6 +1,7 @@
 #pragma once
-#include "xbox_parser.h"
-#include "dbus_protocol.h"
+#include <stdbool.h>
+#include "protocol/xbox_types.h"
+#include "protocol/dbus_types.h"
 typedef struct {
     uint16_t deadzone;
     bool invert[4]; /* 各通道是否反向，依次对应右 X、右 Y、左 X、左 Y。 */

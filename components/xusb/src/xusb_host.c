@@ -1,6 +1,7 @@
-#include "xusb_host.h"
-#include "xusb_descriptors.h"
-#include "board_config.h"
+#include "xusb/xusb_host.h"
+#include "xusb/xusb_descriptors.h"
+#include "xusb_config.h"
+#include "xusb_host_internal.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
@@ -8,16 +9,7 @@
 #include "usb/usb_host.h"
 
 static const char *TAG = "xusb";
-typedef struct {
-    usb_host_client_handle_t client;
-    usb_device_handle_t device;
-    usb_transfer_t *transfer;
-    xusb_host_callbacks_t callbacks;
-    bool candidates[128];
-    bool claimed, in_flight, closing, flushed, linked, gone;
-    uint8_t address;
-    int64_t next_scan_us;
-} xusb_driver_t;
+
 /* 所有可变驱动状态均由同一个 USB 客户端任务独占。 */
 static xusb_driver_t s_driver;
 static bool s_started;

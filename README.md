@@ -44,16 +44,15 @@ COM5 只是示例。menuconfig 的 **DuneFox XUSB to DBUS bridge** 菜单可配�
 | 文件 | 职责 |
 | --- | --- |
 | `main/main.c` | 启动入口 |
-| `main/bridge_app.c` | 应用初始化、线程间状态同步、14 ms 发送任务 |
-| `main/board_config.h`、`board.c` | 引脚、USB VBUS 电源、低有效 LED |
-| `main/xusb_host.c` | USB 枚举、接口声明、异步 IN、热插拔与资源清理 |
-| `main/xusb_descriptors.c` | 有边界检查的接口/端点描述符筛选 |
-| `main/xbox_parser.c` | 标准 `00 14`、20 字节 XUSB 解析 |
-| `main/gamepad_mapper.c` | 死区、连续缩放、反向、拨杆映射 |
-| `main/dbus_protocol.c` | 18 字节 DBUS 打包，无硬件依赖 |
-| `main/dbus_uart.c` | UART1、100000、8E1、TX 反相 |
-| `main/rc_failsafe.c` | 回中解锁、BACK、有效报告超时、重复输入时限 |
+| `main/app/` | 应用初始化、线程间状态同步、14 ms 发送任务 |
+| `components/board/` | 引脚、USB VBUS 电源、低有效 LED |
+| `components/xusb/` | USB 枚举、描述符验证、异步接收、热插拔与资源清理 |
+| `components/protocol/` | XUSB/DBUS 数据类型、标准报告解析、18 字节 DBUS 打包 |
+| `components/control/` | 摇杆映射、死区、方向、解锁与失联状态机 |
+| `components/dbus_transport/` | UART1、100000、8E1、TX 反相发送 |
 | `tests/core_tests.c` | 可在 PC 运行的纯 C 测试 |
+
+每个组件独立维护 `CMakeLists.txt`，公开头文件放在 `include/组件名/`，内部头文件放在 `private_include/`，函数实现放在 `src/`。结构体和枚举定义在 `.h` 中；`.c` 只定义函数、常量和状态实例。完整目录与依赖约定见 [文件架构](docs/ARCHITECTURE.md)。
 
 ## 环境与验证范围
 

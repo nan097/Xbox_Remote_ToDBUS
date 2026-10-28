@@ -1,5 +1,5 @@
-#include "board.h"
-#include "board_config.h"
+#include "board/board.h"
+#include "board/board_config.h"
 
 esp_err_t board_init(void)
 {
