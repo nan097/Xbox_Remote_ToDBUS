@@ -12,13 +12,13 @@ config DUNEFOX_REPORT_TIMEOUT_MS
         receiver presence alone never refreshes this timeout.
 config DUNEFOX_ACTIVITY_TIMEOUT_MS
     int "Unchanged input lease (ms)"
-    range 100 10000
-    default 2000
+    range 0 10000
+    default 0
     help
-        Disarm even if the receiver repeats identical controls. Holding a
-        perfectly constant command also expires this conservative lease.
-        Re-arm with START after centering controls. This is not proof of
-        wireless connectivity; verify the real receiver's disconnect behavior.
+        Zero disables this optional protection so a steady command keeps
+        transmitting. A positive value stops repeated identical controls;
+        actual input changes resume output automatically. This cannot prove
+        wireless connectivity; verify the receiver's disconnect behavior.
 config DUNEFOX_DEADZONE
     int "Per-axis stick deadzone (raw XUSB units)"
     range 0 16000

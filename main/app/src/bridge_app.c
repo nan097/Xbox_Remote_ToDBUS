@@ -53,7 +53,7 @@ static void on_link(bool connected, void *context)
     portENTER_CRITICAL(&s_lock);
     rc_failsafe_link(&s_rc, connected);
     portEXIT_CRITICAL(&s_lock);
-    ESP_LOGI(TAG, "XUSB receiver %s", connected ? "ready (not armed)" : "offline");
+    ESP_LOGI(TAG, "XUSB receiver %s", connected ? "ready (automatic output)" : "offline");
 }
 static void on_report(const uint8_t *data, size_t size, void *context)
 {
@@ -99,7 +99,7 @@ static void output_task(void *arg)
         const bool fresh = state.receiver_connected && state.have_report &&
             now - state.last_report_us < state.config.report_timeout_us;
         board_leds((now / 500000) % 2 == 0,
-                   state.armed || (fresh && (now / 250000) % 2 == 0));
+                   (state.armed && fresh) || (fresh && (now / 250000) % 2 == 0));
         if (now >= next_statistics) {
             ESP_LOGI(TAG, "Reports: valid=%lu, ignored=%lu", (unsigned long)state.valid_reports,
                      (unsigned long)bad_reports);
@@ -110,7 +110,7 @@ static void output_task(void *arg)
         uint8_t frame[DBUS_FRAME_SIZE];
         gamepad_map(&state.input, &s_mapping, &controls);
         esp_err_t err = dbus_encode(&controls, frame) ? ESP_OK : ESP_ERR_INVALID_ARG;
-        /* 若拔出事件或 BACK 与发送并发，最多允许已开始的一帧完成，
+        /* 若拔出事件与发送并发，最多允许已开始的一帧完成，
            不会积压并继续发送一串旧帧；重新解锁后也不能使用旧会话快照。 */
         portENTER_CRITICAL(&s_lock);
         const bool still_armed = s_rc.armed && s_rc.arm_generation == state.arm_generation;
@@ -136,7 +136,6 @@ esp_err_t bridge_app_start(void)
     const rc_failsafe_config_t failsafe = {
         .report_timeout_us = (int64_t)CONFIG_DUNEFOX_REPORT_TIMEOUT_MS * 1000,
         .activity_timeout_us = (int64_t)CONFIG_DUNEFOX_ACTIVITY_TIMEOUT_MS * 1000,
-        .neutral_deadzone = CONFIG_DUNEFOX_DEADZONE,
     };
     rc_failsafe_init(&s_rc, &failsafe);
     if (xTaskCreate(output_task, "dbus_output", 4096, NULL, 6, &s_output_task) != pdPASS) {
@@ -155,7 +154,7 @@ esp_err_t bridge_app_start(void)
     const xusb_host_callbacks_t callbacks = {.on_report = on_report, .on_link = on_link};
     err = xusb_host_start(&callbacks);
     if (err != ESP_OK) { board_usb_power(false); return err; }
-    ESP_LOGI(TAG, "DBUS: GPIO17, 100000 8E1 inverted, %d ms; START=arm, BACK=stop",
+    ESP_LOGI(TAG, "DBUS: GPIO17, 100000 8E1 inverted, %d ms; auto output, buttons forwarded",
              CONFIG_DUNEFOX_DBUS_PERIOD_MS);
     return ESP_OK;
 }

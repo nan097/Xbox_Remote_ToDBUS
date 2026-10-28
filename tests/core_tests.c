@@ -74,20 +74,20 @@ static bool test_dbus(void)
         }
         c.s1 = (dbus_switch_t)(i % 3 + 1);
         c.s2 = (dbus_switch_t)((i / 3) % 3 + 1);
-        c.mouse_x = INT16_MIN; c.mouse_y = INT16_MAX; c.mouse_z = -1;
-        c.mouse_left = 1; c.mouse_right = 0; c.keyboard = 0xa55a; c.wheel = 0x1234;
+        c.lt = 255; c.rt = 127;
+        c.buttons = 0xa55a; c.wheel = 0x1234;
         CHECK(dbus_encode(&c, frame));
         for (size_t j = 0; j < 4; ++j) { CHECK(bits(frame, j * 11, 11) == c.channel[j]); }
         CHECK(bits(frame, 44, 2) == c.s2 && bits(frame, 46, 2) == c.s1);
-        CHECK(frame[6] == 0 && frame[7] == 0x80 && frame[8] == 0xff && frame[9] == 0x7f);
-        CHECK(frame[10] == 0xff && frame[11] == 0xff && frame[12] == 1 && frame[13] == 0);
+        CHECK(frame[6] == 255 && frame[7] == 0 && frame[8] == 127 && frame[9] == 0);
+        CHECK(frame[10] == 0 && frame[11] == 0 && frame[12] == 0 && frame[13] == 0);
         CHECK(frame[14] == 0x5a && frame[15] == 0xa5 && frame[16] == 0x34 && frame[17] == 0x12);
     }
     c.channel[0] = 0; CHECK(!dbus_encode(&c, frame));
     c.channel[0] = 1685; CHECK(!dbus_encode(&c, frame));
     c.channel[0] = 1024; c.s1 = 0; CHECK(!dbus_encode(&c, frame));
     c.s1 = 1; c.s2 = 4; CHECK(!dbus_encode(&c, frame));
-    c.s2 = 1; c.mouse_left = 2; CHECK(!dbus_encode(&c, frame));
+    c.s2 = 1; c.lt = 256; CHECK(!dbus_encode(&c, frame));
     CHECK(!dbus_encode(NULL, frame)); CHECK(!dbus_encode(&c, NULL));
     return true;
 }
@@ -102,100 +102,101 @@ static bool test_mapping(void)
     CHECK(output.channel[0] == DBUS_MAX && output.channel[1] == DBUS_MIN);
     CHECK(output.channel[2] == DBUS_MIN && output.channel[3] == DBUS_CENTER);
     CHECK(output.s1 == DBUS_SWITCH_UP && output.s2 == DBUS_SWITCH_DOWN);
-    CHECK(output.wheel == 1024 && output.keyboard == 0 && output.mouse_left == 0);
-    CHECK(output.mouse_x == 0 && output.mouse_y == 0 && output.mouse_z == 0);
+    CHECK(output.wheel == 1024 && output.buttons == (XBOX_LB | XBOX_A));
+    CHECK(output.lt == 255 && output.rt == 0);
     return true;
 }
 static rc_failsafe_t new_rc(void)
 {
-    const rc_failsafe_config_t config = {100000, 2000000, 3000};
+    const rc_failsafe_config_t config = {100000, 0};
     rc_failsafe_t rc;
     rc_failsafe_init(&rc, &config);
     return rc;
 }
-static void arm(rc_failsafe_t *rc, int64_t t)
-{
-    xbox_state_t input = {0};
-    rc_failsafe_link(rc, true);
-    rc_failsafe_update(rc, &input, t);
-    input.buttons = XBOX_START;
-    rc_failsafe_update(rc, &input, t + 1000);
-}
-static bool test_arming(void)
+static bool test_auto_output(void)
 {
     rc_failsafe_t rc = new_rc();
-    xbox_state_t input = {.buttons = XBOX_START};
-    CHECK(!rc.armed && rc.status == RC_DISCONNECTED);
-    rc_failsafe_update(&rc, &input, 1); CHECK(!rc.have_report);
-    rc_failsafe_link(&rc, true);
-    rc_failsafe_update(&rc, &input, 1000); CHECK(!rc.armed); /* 接入时已按住 START，不能解锁。 */
-    input.buttons = 0; rc_failsafe_update(&rc, &input, 2000);
-    input.buttons = XBOX_START; input.rx = 4000;
-    rc_failsafe_update(&rc, &input, 3000); CHECK(!rc.armed);
-    input.rx = 0; rc_failsafe_update(&rc, &input, 4000); CHECK(!rc.armed); /* 回中后仍需新的按下边沿。 */
-    input.buttons = 0; rc_failsafe_update(&rc, &input, 5000);
-    input.buttons = XBOX_START; input.rt = 1;
-    rc_failsafe_update(&rc, &input, 6000); CHECK(!rc.armed);
-    input.buttons = 0; input.rt = 0; rc_failsafe_update(&rc, &input, 7000);
-    input.buttons = XBOX_START | XBOX_RB; rc_failsafe_update(&rc, &input, 8000); CHECK(!rc.armed);
-    input.buttons = 0; rc_failsafe_update(&rc, &input, 9000);
-    input.buttons = XBOX_START; rc_failsafe_update(&rc, &input, 10000);
-    CHECK(rc.armed && rc.status == RC_ACTIVE);
-    input.buttons = XBOX_BACK | XBOX_START; rc_failsafe_update(&rc, &input, 11000);
-    CHECK(!rc.armed && rc.status == RC_MANUAL_STOP);
+    CHECK(rc.armed && rc.startup_pending && rc.status == RC_STARTUP);
+    rc_failsafe_poll(&rc, 5000000); CHECK(rc.armed);
+    rc_failsafe_link(&rc, true); CHECK(rc.armed);
+    xbox_state_t input = {.rx = 16000, .buttons = XBOX_START | XBOX_BACK, .lt = 255};
+    rc_failsafe_update(&rc, &input, 5001000);
+    CHECK(rc.armed && !rc.startup_pending && rc.status == RC_ACTIVE);
+    CHECK(rc.input.rx == 16000 && rc.input.buttons == (XBOX_START | XBOX_BACK));
     return true;
 }
 static bool test_report_timeout(void)
 {
     rc_failsafe_t rc = new_rc();
-    arm(&rc, 1000); CHECK(rc.armed);
-    rc_failsafe_poll(&rc, 101999); CHECK(rc.armed);
-    rc_failsafe_poll(&rc, 102000); CHECK(!rc.armed && rc.status == RC_REPORT_TIMEOUT);
-    xbox_state_t input = {.buttons = XBOX_START};
-    rc_failsafe_update(&rc, &input, 103000); CHECK(!rc.armed);
-    input.buttons = 0; rc_failsafe_update(&rc, &input, 104000);
-    input.buttons = XBOX_START; rc_failsafe_update(&rc, &input, 105000); CHECK(rc.armed);
-    /* 即使断流期间发送任务没有轮询，晚到的重复报告也必须先触发锁定，
-       然后才允许更新报告时间戳。 */
-    rc_failsafe_update(&rc, &input, 205000); CHECK(!rc.armed);
+    rc_failsafe_link(&rc, true);
+    xbox_state_t input = {.lx = 20000};
+    rc_failsafe_update(&rc, &input, 1000);
+    rc_failsafe_poll(&rc, 100999); CHECK(rc.armed);
+    rc_failsafe_poll(&rc, 101000); CHECK(!rc.armed && rc.status == RC_REPORT_TIMEOUT);
+    rc_failsafe_update(&rc, &input, 102000); CHECK(rc.armed);
+    rc_failsafe_link(&rc, false); CHECK(!rc.armed && !rc.have_report);
+    rc_failsafe_poll(&rc, 103000); CHECK(!rc.armed);
+    rc_failsafe_link(&rc, true); CHECK(!rc.armed);
+    rc_failsafe_update(&rc, &input, 104000); CHECK(rc.armed);
     return true;
 }
 static bool test_unchanged_reports(void)
 {
     rc_failsafe_t rc = new_rc();
-    arm(&rc, 0); CHECK(rc.armed);
+    rc_failsafe_link(&rc, true);
     xbox_state_t input = {.rx = 20000};
-    rc_failsafe_update(&rc, &input, 2000);
-    for (int64_t t = 12000; t < 2002000; t += 10000) {
+    for (int64_t t = 0; t < 5000000; t += 10000) {
         rc_failsafe_update(&rc, &input, t); CHECK(rc.armed);
     }
-    rc_failsafe_update(&rc, &input, 2002000);
-    CHECK(!rc.armed && rc.status == RC_ACTIVITY_TIMEOUT);
-    rc_failsafe_update(&rc, &input, 2012000); CHECK(!rc.armed);
-    input.rx = 0; input.buttons = XBOX_START;
-    rc_failsafe_update(&rc, &input, 2022000); CHECK(rc.armed);
-    rc_failsafe_link(&rc, false); CHECK(!rc.armed && !rc.have_report);
-    rc_failsafe_link(&rc, true);
-    rc_failsafe_update(&rc, &input, 2032000); CHECK(!rc.armed);
+    rc.config.activity_timeout_us = 2000000;
+    rc_failsafe_update(&rc, &input, 5000000);
+    CHECK(!rc.armed && rc.activity_latched);
+    rc_failsafe_update(&rc, &input, 5010000); CHECK(!rc.armed);
+    input.rx = 21000;
+    rc_failsafe_update(&rc, &input, 5020000); CHECK(rc.armed);
     return true;
 }
 static bool test_activity_change_and_output_error(void)
 {
     rc_failsafe_t rc = new_rc();
-    arm(&rc, 0);
+    rc_failsafe_link(&rc, true);
     xbox_state_t input = {0};
-    for (int64_t t = 10000; t < 5000000; t += 10000) {
-        input.lx = (t / 10000) % 2 ? 5000 : 6000;
-        rc_failsafe_update(&rc, &input, t);
-        CHECK(rc.armed);
-    }
-    const uint32_t before_disarm = rc.arm_generation;
+    rc_failsafe_update(&rc, &input, 1);
+    const uint32_t generation = rc.arm_generation;
     rc_failsafe_disarm(&rc, RC_OUTPUT_ERROR);
-    CHECK(rc.arm_generation == before_disarm + 1);
-    rc_failsafe_disarm(&rc, RC_OUTPUT_ERROR);
-    CHECK(rc.arm_generation == before_disarm + 1);
+    CHECK(!rc.armed && rc.arm_generation == generation + 1);
+    rc_failsafe_update(&rc, &input, 2); CHECK(!rc.armed);
+    rc_failsafe_link(&rc, false);
+    rc_failsafe_link(&rc, true);
+    rc_failsafe_update(&rc, &input, 3);
     CHECK(!rc.armed && rc.status == RC_OUTPUT_ERROR);
-    rc_failsafe_update(&rc, &input, 5000000); CHECK(!rc.armed);
+    return true;
+}
+static bool test_all_buttons_and_triggers(void)
+{
+    const gamepad_mapping_t config = {.deadzone = 3000,
+        .switch_idle = DBUS_SWITCH_DOWN, .switch_pressed = DBUS_SWITCH_UP, .wheel_value = 1024};
+    /* 与 MC02 协议文档中的组合按键示例逐字节核对。 */
+    const xbox_state_t sample = {.buttons = XBOX_A | XBOX_B | XBOX_X | XBOX_Y | XBOX_START,
+        .lt = 255, .rt = 128};
+    const uint8_t golden[18] = {0, 4, 0x20, 0, 1, 0xa8, 255, 0, 128, 0,
+        0, 0, 0, 0, 0x10, 0xf0, 0, 4};
+    dbus_controls_t sample_controls;
+    uint8_t sample_frame[18];
+    gamepad_map(&sample, &config, &sample_controls);
+    CHECK(dbus_encode(&sample_controls, sample_frame));
+    CHECK(memcmp(sample_frame, golden, sizeof(golden)) == 0);
+    for (unsigned mask = 0; mask <= 65535; ++mask) {
+        xbox_state_t input = {.buttons = (uint16_t)mask, .lt = mask & 255, .rt = mask >> 8};
+        dbus_controls_t controls;
+        uint8_t frame[18];
+        gamepad_map(&input, &config, &controls);
+        CHECK(dbus_encode(&controls, frame));
+        CHECK(((unsigned)frame[14] | ((unsigned)frame[15] << 8)) == mask);
+        CHECK(frame[6] == input.lt && frame[7] == 0 && frame[8] == input.rt && frame[9] == 0);
+        CHECK(controls.s1 == ((mask & XBOX_LB) ? DBUS_SWITCH_UP : DBUS_SWITCH_DOWN));
+        CHECK(controls.s2 == ((mask & XBOX_RB) ? DBUS_SWITCH_UP : DBUS_SWITCH_DOWN));
+    }
     return true;
 }
 static bool test_descriptors(void)
@@ -226,9 +227,10 @@ int main(void)
     const test_case_t tests[] = {
         {"XUSB parser", test_parser}, {"all int16 axis values", test_axis_exhaustive},
         {"DBUS golden and 10000 independent decodes", test_dbus}, {"channel mapping", test_mapping},
-        {"neutral arming and BACK precedence", test_arming}, {"timeout and late reports", test_report_timeout},
+        {"startup output and ordinary START/BACK", test_auto_output}, {"timeout and late reports", test_report_timeout},
         {"repeated stale input and reconnect", test_unchanged_reports},
         {"activity refresh and output errors", test_activity_change_and_output_error},
+        {"all button masks and trigger values", test_all_buttons_and_triggers},
         {"USB descriptor boundaries", test_descriptors},
     };
     unsigned failed = 0;
