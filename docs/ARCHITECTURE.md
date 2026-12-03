@@ -56,8 +56,12 @@ components/
     └── src/dbus_uart.c
 
 tests/
-├── include/test_case.h             # 测试用例结构体
-└── core_tests.c                    # 不依赖开发板的 C 测试
+├── include/
+│   ├── test_case.h                 # 测试用例结构体
+│   └── board_test_types.h          # GPIO 模拟状态结构体
+├── mocks/                         # 仅供主机测试的 GPIO/错误码模拟接口
+├── core_tests.c                    # 不依赖开发板的协议和控制测试
+└── board_tests.c                   # V2.0 引脚、电平和 LED 周期测试
 tools/
 ├── idf.ps1                        # 加载开发环境、执行构建或烧录
 └── test-core.ps1                   # 编译和运行主机测试

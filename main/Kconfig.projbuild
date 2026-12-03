@@ -2,7 +2,7 @@ menu "DuneFox XUSB to DBUS bridge"
 config DUNEFOX_DBUS_PERIOD_MS
     int "DBUS frame interval (ms)"
     range 5 100
-    default 14
+    default 10
 config DUNEFOX_REPORT_TIMEOUT_MS
     int "Valid XUSB report timeout (ms)"
     range 20 1000

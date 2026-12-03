@@ -21,4 +21,9 @@ Write-Output 'PASS: public C headers compile independently'
 & $Compiler -std=c99 -Wall -Werror @includeArgs @sources -o tests/build/core_tests.exe
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & .\tests\build\core_tests.exe
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+# 通过独立的 GPIO 模拟接口核对新板引脚、电平和灯闪烁时序。
+& $Compiler -std=c99 -Wall -Werror -Itests/mocks -Itests/include -Icomponents/board/include tests/board_tests.c components/board/src/board.c -o tests/build/board_tests.exe
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+& .\tests\build\board_tests.exe
 exit $LASTEXITCODE

@@ -18,6 +18,7 @@ static rc_failsafe_t s_rc;
 static TaskHandle_t s_output_task;
 static esp_timer_handle_t s_timer;
 static bool s_started;
+static bool s_host_ready; /* 与输入状态一起在临界区内访问。 */
 static uint32_t s_bad_reports;
 static const gamepad_mapping_t s_mapping = {
     .deadzone = CONFIG_DUNEFOX_DEADZONE,
@@ -86,10 +87,12 @@ static void output_task(void *arg)
         const int64_t now = esp_timer_get_time();
         rc_failsafe_t state;
         uint32_t bad_reports;
+        bool host_ready;
         portENTER_CRITICAL(&s_lock);
         rc_failsafe_poll(&s_rc, now);
         state = s_rc;
         bad_reports = s_bad_reports;
+        host_ready = s_host_ready;
         portEXIT_CRITICAL(&s_lock);
         if (state.status != prior_status) {
             ESP_LOGI(TAG, "State: %s; DBUS %s", rc_status_name(state.status),
@@ -98,8 +101,15 @@ static void output_task(void *arg)
         }
         const bool fresh = state.receiver_connected && state.have_report &&
             now - state.last_report_us < state.config.report_timeout_us;
-        board_leds((now / 500000) % 2 == 0,
-                   (state.armed && fresh) || (fresh && (now / 250000) % 2 == 0));
+        board_led_state_t led_state = BOARD_LED_OFF;
+        const bool fault = state.status == RC_OUTPUT_ERROR ||
+                           state.status == RC_REPORT_TIMEOUT || state.status == RC_ACTIVITY_TIMEOUT;
+        if (host_ready && !fault) {
+            if (!state.receiver_connected) { led_state = BOARD_LED_WAIT_RECEIVER; }
+            else if (state.armed && fresh) { led_state = BOARD_LED_CONNECTED; }
+            else { led_state = BOARD_LED_WAIT_INPUT; }
+        }
+        board_update_status_led(led_state, now);
         if (now >= next_statistics) {
             ESP_LOGI(TAG, "Reports: valid=%lu, ignored=%lu", (unsigned long)state.valid_reports,
                      (unsigned long)bad_reports);
@@ -149,11 +159,17 @@ esp_err_t bridge_app_start(void)
     if (err != ESP_OK) { return err; }
     err = esp_timer_start_periodic(s_timer, (uint64_t)CONFIG_DUNEFOX_DBUS_PERIOD_MS * 1000);
     if (err != ESP_OK) { return err; }
-    board_usb_power(true);
-    vTaskDelay(pdMS_TO_TICKS(100));
+    /* V2.0 的 GPIO21 在 board_init 中保持低电平；先完成 Host 初始化，
+       再为接收器供电，避免枚举前设备已被错误供电。 */
     const xusb_host_callbacks_t callbacks = {.on_report = on_report, .on_link = on_link};
     err = xusb_host_start(&callbacks);
     if (err != ESP_OK) { board_usb_power(false); return err; }
+    err = board_usb_power(true);
+    if (err != ESP_OK) { board_update_status_led(BOARD_LED_OFF, 0); return err; }
+    portENTER_CRITICAL(&s_lock);
+    s_host_ready = true;
+    portEXIT_CRITICAL(&s_lock);
+    vTaskDelay(pdMS_TO_TICKS(100));
     ESP_LOGI(TAG, "DBUS: GPIO17, 100000 8E1 inverted, %d ms; auto output, buttons forwarded",
              CONFIG_DUNEFOX_DBUS_PERIOD_MS);
     return ESP_OK;

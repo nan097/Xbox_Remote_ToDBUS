@@ -2,6 +2,8 @@
 
 ESP32-S3-MINI-1-N8，8 MB Flash，无 PSRAM。固件全部使用 C 语言；`main.c` 只保留应用启动入口。
 
+当前硬件为 **遥控器板 V2.0**：USB 供电使能 GPIO21、连接灯 GPIO13（高有效）、DBUS TX GPIO17、CH340C 调试 UART0。默认发送周期为 10 ms，完整接线与状态灯定义见 [V2.0 板级说明](docs/BOARD_V2.md)。
+
 数据链路：原装 2.4 GHz 接收器 → USB Host → XUSB 解析 → 输入新鲜度检查 → 摇杆/按键/扳机映射 → 18 字节自定义 DBUS → GPIO17。接收协议以 [DF-DBUS v2](docs/DBUS_PROTOCOL.md) 为准。
 
 ## 编译、烧录与使用
@@ -9,7 +11,7 @@ ESP32-S3-MINI-1-N8，8 MB Flash，无 PSRAM。固件全部使用 C 语言；`mai
 从 GitHub 首次克隆时，将 `.vscode/settings.example.json` 和 `.vscode/c_cpp_properties.example.json` 分别复制为去掉 `.example` 的文件名，再通过 ESP-IDF 扩展选择本机 SDK。包含本机路径的实际配置不提交到仓库。`tools/idf.ps1` 当前使用开发机 EIM 激活脚本；其他电脑可修改其 `$activation` 路径，或直接在 ESP-IDF 终端运行 `idf.py build`、`idf.py -p COM端口 flash monitor`。
 
 1. VS Code 打开此文件夹，按 `Ctrl+Shift+B` 编译。
-2. USB-C 接 CH343P 下载/日志接口；手柄接收器接板上的 USB-A，设置为 **XInput 模式**。
+2. USB-C 接 CH340C 下载/日志接口；手柄接收器接板上的 USB-A，设置为 **XInput 模式**。
 3. “终端 → 运行任务 → ESP32-S3: Flash and Monitor”，填写真实 COM 端口；日志为 UART0、115200。
 4. 观察日志确认 `045e:028e ready` 和有效报告计数持续增加。
 5. 上电自动发送中立帧，首次收到有效手柄报告后自动转为实时控制，不需要 START 或回中操作。
@@ -44,8 +46,8 @@ COM5 只是示例。menuconfig 的 **DuneFox XUSB to DBUS bridge** 菜单可配�
 | 文件 | 职责 |
 | --- | --- |
 | `main/main.c` | 启动入口 |
-| `main/app/` | 应用初始化、线程间状态同步、14 ms 发送任务 |
-| `components/board/` | 引脚、USB VBUS 电源、低有效 LED |
+| `main/app/` | 应用初始化、线程间状态同步、10 ms 发送任务 |
+| `components/board/` | V2.0 引脚、USB VBUS 电源、高有效状态灯 |
 | `components/xusb/` | USB 枚举、描述符验证、异步接收、热插拔与资源清理 |
 | `components/protocol/` | XUSB/DBUS 数据类型、标准报告解析、18 字节 DBUS 打包 |
 | `components/control/` | 摇杆/按键/扳机映射、死区、方向、自动输出与失联状态机 |
