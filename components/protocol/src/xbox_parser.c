@@ -10,7 +10,9 @@ static int16_t read_i16(const uint8_t *p)
 }
 bool xbox_parse_report(const uint8_t *data, size_t size, xbox_state_t *out)
 {
-    if (!data || !out || size != XBOX_INPUT_REPORT_SIZE ||
+    /* 沙漠狐实测在标准 20 字节 XInput 数据后附加 12 字节扩展数据。
+       只接受已确认的两种完整长度，按相同前缀解析标准按键和摇杆。 */
+    if (!data || !out || (size != XBOX_INPUT_REPORT_SIZE && size != XBOX_FLYDIGI_REPORT_SIZE) ||
         data[0] != 0x00 || data[1] != XBOX_INPUT_REPORT_SIZE) { return false; }
     *out = (xbox_state_t) {
         .buttons = read_u16(data + 2), .lt = data[4], .rt = data[5],

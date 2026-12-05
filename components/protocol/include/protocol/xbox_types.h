@@ -11,6 +11,7 @@ enum {
     XBOX_A = 0x1000, XBOX_B = 0x2000,
     XBOX_X = 0x4000, XBOX_Y = 0x8000,
     XBOX_INPUT_REPORT_SIZE = 20,
+    XBOX_FLYDIGI_REPORT_SIZE = 32,
 };
 typedef struct {
     uint16_t buttons;

@@ -47,10 +47,4 @@ config DUNEFOX_WHEEL_VALUE
     int "Bytes 16-17 (1024=centered wheel, 0=reserved zero)"
     range 0 65535
     default 1024
-config DUNEFOX_TRACE_USB
-    bool "Log USB interrupt packets (at most 2 per second)"
-    default n
-    help
-        Check actual receiver reports, including non-input reports. No
-        rumble or LED initialization commands are sent by this driver.
 endmenu

@@ -19,12 +19,19 @@ static bool test_parser(void)
     CHECK(s.buttons == 0xa310 && s.lt == 255 && s.rt == 127);
     CHECK(s.lx == INT16_MIN && s.ly == INT16_MAX && s.rx == -1 && s.ry == 0);
     for (size_t size = 0; size <= 64; ++size) {
-        if (size != 20) { CHECK(!xbox_parse_report(packet, size, &s)); }
+        if (size != 20 && size != 32) { CHECK(!xbox_parse_report(packet, size, &s)); }
     }
+    /* 实测 32 字节扩展包保留同一标准前缀，扩展区不参与控制映射。 */
+    memset(packet + 20, 0x80, 12);
+    CHECK(xbox_parse_report(packet, 32, &s));
+    CHECK(s.buttons == 0xa310 && s.lt == 255 && s.rt == 127);
+    CHECK(s.lx == INT16_MIN && s.ly == INT16_MAX && s.rx == -1 && s.ry == 0);
     packet[0] = 1;
     CHECK(!xbox_parse_report(packet, 20, &s));
+    CHECK(!xbox_parse_report(packet, 32, &s));
     packet[0] = 0; packet[1] = 19;
     CHECK(!xbox_parse_report(packet, 20, &s));
+    CHECK(!xbox_parse_report(packet, 32, &s));
     CHECK(!xbox_parse_report(NULL, 20, &s));
     CHECK(!xbox_parse_report(packet, 20, NULL));
     CHECK(s.lx == INT16_MIN); /* 拒绝错误报告时不得覆盖原有解析结果。 */

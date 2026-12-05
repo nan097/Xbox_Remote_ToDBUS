@@ -12,7 +12,8 @@ esp_err_t dbus_uart_init(void)
     if (err != ESP_OK) { return err; }
     err = uart_set_line_inverse(DBUS_UART_PORT, UART_SIGNAL_TXD_INV);
     if (err != ESP_OK) { return err; }
-    err = uart_set_pin(DBUS_UART_PORT, PIN_DBUS_TX, UART_PIN_NO_CHANGE,
+    /* TX 使用板级 GPIO17；RX 和硬件流控引脚不配置。 */
+    err = uart_set_pin(DBUS_UART_PORT, DBUS_UART_TX_PIN, UART_PIN_NO_CHANGE,
                        UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
     if (err != ESP_OK) { return err; }
     return uart_driver_install(DBUS_UART_PORT, 256, 0, 0, NULL, 0);

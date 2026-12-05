@@ -61,14 +61,6 @@ static void on_report(const uint8_t *data, size_t size, void *context)
     (void)context;
     xbox_state_t input;
     const int64_t now = esp_timer_get_time();
-#ifdef CONFIG_DUNEFOX_TRACE_USB
-    static int64_t next_trace;
-    if (now >= next_trace) {
-        ESP_LOGI(TAG, "USB packet: %u bytes", (unsigned)size);
-        ESP_LOG_BUFFER_HEX_LEVEL(TAG, data, size, ESP_LOG_INFO);
-        next_trace = now + 500000;
-    }
-#endif
     const bool valid = xbox_parse_report(data, size, &input);
     portENTER_CRITICAL(&s_lock);
     if (valid) { rc_failsafe_update(&s_rc, &input, now); }
@@ -141,13 +133,30 @@ esp_err_t bridge_app_start(void)
     s_started = true;
     esp_err_t err = board_init();
     if (err != ESP_OK) { return err; }
-    err = dbus_uart_init();
-    if (err != ESP_OK) { return err; }
+    /* 复位 MCU 不等于接收器断电，留出 VBUS 放电时间，
+       避免接收器保留上一次 USB 会话状态。 */
+    vTaskDelay(pdMS_TO_TICKS(500));
     const rc_failsafe_config_t failsafe = {
         .report_timeout_us = (int64_t)CONFIG_DUNEFOX_REPORT_TIMEOUT_MS * 1000,
         .activity_timeout_us = (int64_t)CONFIG_DUNEFOX_ACTIVITY_TIMEOUT_MS * 1000,
     };
     rc_failsafe_init(&s_rc, &failsafe);
+    /* 先按官方示例完成 Host 启动和接收器上电，
+       再启动周期输出，减少枚举阶段并发工作。 */
+    const xusb_host_callbacks_t callbacks = {
+        .on_report = on_report, .on_link = on_link,
+    };
+    err = xusb_host_start(&callbacks);
+    if (err != ESP_OK) { board_usb_power(false); return err; }
+    err = board_usb_power(true);
+    if (err != ESP_OK) { return err; }
+    portENTER_CRITICAL(&s_lock);
+    s_host_ready = true;
+    portEXIT_CRITICAL(&s_lock);
+    vTaskDelay(pdMS_TO_TICKS(3000));
+    err = dbus_uart_init();
+    if (err != ESP_OK) { return err; }
+    ESP_LOGI(TAG, "DBUS TX GPIO17 -> CN1; status LED GPIO13 enabled");
     if (xTaskCreate(output_task, "dbus_output", 4096, NULL, 6, &s_output_task) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
@@ -159,18 +168,7 @@ esp_err_t bridge_app_start(void)
     if (err != ESP_OK) { return err; }
     err = esp_timer_start_periodic(s_timer, (uint64_t)CONFIG_DUNEFOX_DBUS_PERIOD_MS * 1000);
     if (err != ESP_OK) { return err; }
-    /* V2.0 的 GPIO21 在 board_init 中保持低电平；先完成 Host 初始化，
-       再为接收器供电，避免枚举前设备已被错误供电。 */
-    const xusb_host_callbacks_t callbacks = {.on_report = on_report, .on_link = on_link};
-    err = xusb_host_start(&callbacks);
-    if (err != ESP_OK) { board_usb_power(false); return err; }
-    err = board_usb_power(true);
-    if (err != ESP_OK) { board_update_status_led(BOARD_LED_OFF, 0); return err; }
-    portENTER_CRITICAL(&s_lock);
-    s_host_ready = true;
-    portEXIT_CRITICAL(&s_lock);
-    vTaskDelay(pdMS_TO_TICKS(100));
-    ESP_LOGI(TAG, "DBUS: GPIO17, 100000 8E1 inverted, %d ms; auto output, buttons forwarded",
+    ESP_LOGI(TAG, "DBUS format: 100000 8E1 inverted, %d ms",
              CONFIG_DUNEFOX_DBUS_PERIOD_MS);
     return ESP_OK;
 }

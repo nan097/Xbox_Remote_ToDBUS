@@ -27,7 +27,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\idf.ps1 menuconfig
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-core.ps1
 ```
 
-COM5 只是示例。menuconfig 的 **DuneFox XUSB to DBUS bridge** 菜单可配置死区、方向、拨杆状态、发送周期、超时、末两字节和原始 USB 包日志。
+COM5 只是示例。menuconfig 的 **DuneFox XUSB to DBUS bridge** 菜单可配置死区、方向、拨杆状态、发送周期、超时、末两字节。
 
 ## 默认映射
 
@@ -49,7 +49,7 @@ COM5 只是示例。menuconfig 的 **DuneFox XUSB to DBUS bridge** 菜单可配�
 | `main/app/` | 应用初始化、线程间状态同步、10 ms 发送任务 |
 | `components/board/` | V2.0 引脚、USB VBUS 电源、高有效状态灯 |
 | `components/xusb/` | USB 枚举、描述符验证、异步接收、热插拔与资源清理 |
-| `components/protocol/` | XUSB/DBUS 数据类型、标准报告解析、18 字节 DBUS 打包 |
+| `components/protocol/` | XUSB/DBUS 数据类型、20/32 字节报告解析、18 字节 DBUS 打包 |
 | `components/control/` | 摇杆/按键/扳机映射、死区、方向、自动输出与失联状态机 |
 | `components/dbus_transport/` | UART1、100000、8E1、TX 反相发送 |
 | `tests/core_tests.c` | 可在 PC 运行的纯 C 测试 |

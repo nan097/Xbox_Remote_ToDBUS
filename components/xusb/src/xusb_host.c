@@ -5,6 +5,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "esp_intr_alloc.h"
 #include "esp_timer.h"
 #include "usb/usb_host.h"
 
@@ -13,6 +14,8 @@ static const char *TAG = "xusb";
 /* 所有可变驱动状态均由同一个 USB 客户端任务独占。 */
 static xusb_driver_t s_driver;
 static bool s_started;
+static esp_err_t s_host_install_result;
+static bool submit_in(xusb_driver_t *d);
 
 static void set_link(xusb_driver_t *d, bool linked)
 {
@@ -35,7 +38,9 @@ static void client_event(const usb_host_client_event_msg_t *event, void *arg)
                event->dev_gone.dev_hdl == d->device) {
         d->gone = true;
         d->candidates[d->address] = false;
-        request_close(d);
+        ESP_LOGW(TAG, "USB Host reported device gone (address=%u)", d->address);
+        d->closing = true;
+        set_link(d, false);
     }
 }
 static void transfer_done(usb_transfer_t *transfer)
@@ -53,7 +58,9 @@ static void transfer_done(usb_transfer_t *transfer)
         d->callbacks.on_report(transfer->data_buffer,
                               (size_t)transfer->actual_num_bytes, d->callbacks.context);
     }
-    /* 在回调外重新提交接收，先处理完已到达的拔出事件。 */
+    /* 与乐鑫 HID Host 的 in_xfer_done 相同，在完成回调内立即续接，
+       保持中断 IN 队列连续；USB 调度仍由端点 bInterval 控制。 */
+    if (!d->closing) { submit_in(d); }
 }
 static bool submit_in(xusb_driver_t *d)
 {
@@ -71,6 +78,10 @@ static void open_candidate(xusb_driver_t *d, uint8_t address)
     const usb_device_desc_t *desc;
     const usb_config_desc_t *config;
     err = usb_host_get_device_descriptor(device, &desc);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "USB device address=%u VID=%04X PID=%04X", address,
+                 desc->idVendor, desc->idProduct);
+    }
     if (err != ESP_OK || desc->idVendor != XUSB_VID || desc->idProduct != XUSB_PID) {
         if (err == ESP_OK) {
             ESP_LOGI(TAG, "Ignoring USB %04x:%04x", desc->idVendor, desc->idProduct);
@@ -101,11 +112,11 @@ static void open_candidate(xusb_driver_t *d, uint8_t address)
     d->transfer->callback = transfer_done;
     d->transfer->context = d;
     /* USB 主机按描述符的 bInterval 调度，而不是靠任务延时轮询。
-       请求长度为最大包长 64 字节，实际收到的标准短报告通常为 20 字节。 */
+       请求长度为最大包长 64 字节，实际接收 20 字节标准报告或 32 字节沙漠狐扩展报告。 */
     if (submit_in(d)) {
         ESP_LOGI(TAG, "045e:028e ready: IF0 IN81 MPS=%u interval=%u ms OUT02=%s",
                  endpoints.packet_size, endpoints.interval_ms,
-                 endpoints.has_out_endpoint ? "present (unused)" : "absent");
+                 endpoints.has_out_endpoint ? "present" : "absent");
         set_link(d, true);
     }
 }
@@ -135,14 +146,15 @@ static void close_device(xusb_driver_t *d)
         ESP_ERROR_CHECK(usb_host_transfer_free(d->transfer));
         d->transfer = NULL;
     }
-    /* 若接收器仍插着，退避一段时间后重试传输故障；
-       已物理拔出的接收器则必须等待新的设备接入事件。 */
-    if (!d->gone) { d->candidates[d->address] = true; }
+    /* 出错会话必须重新枚举；重新打开缓存句柄不会恢复默认端点状态。 */
+    d->candidates[d->address] = false;
     d->device = NULL;
     d->address = 0;
     d->closing = false;
     d->flushed = false;
     d->next_scan_us = esp_timer_get_time() + 1000000;
+    /* 与持续收包成功的最小程序一致，只等待新的枚举事件。
+       不在启动断开或端点故障时立即切断 VBUS，避免中断接收器自身重连。 */
 }
 static void client_task(void *arg)
 {
@@ -172,7 +184,20 @@ static void client_task(void *arg)
 }
 static void daemon_task(void *arg)
 {
-    (void)arg;
+    /* 对齐官方示例：在固定核心的主机任务中安装 USB，
+       让中断分配与主机事件处理保持在同一核心。 */
+    const usb_host_config_t host = {
+        .skip_phy_setup = false,
+        .intr_flags = ESP_INTR_FLAG_LOWMED,
+        .peripheral_map = BIT0,
+    };
+    s_host_install_result = usb_host_install(&host);
+    xTaskNotifyGive((TaskHandle_t)arg);
+    if (s_host_install_result != ESP_OK) {
+        vTaskDelete(NULL);
+        return;
+    }
+    ESP_LOGI(TAG, "USB Host installed: core=0 peripheral=0x1 (official example settings)");
     while (true) {
         uint32_t flags;
         const esp_err_t err = usb_host_lib_handle_events(portMAX_DELAY, &flags);
@@ -186,8 +211,15 @@ esp_err_t xusb_host_start(const xusb_host_callbacks_t *callbacks)
 {
     if (!callbacks || !callbacks->on_report || !callbacks->on_link) { return ESP_ERR_INVALID_ARG; }
     if (s_started) { return ESP_ERR_INVALID_STATE; }
-    const usb_host_config_t host = {.skip_phy_setup = false, .intr_flags = ESP_INTR_FLAG_LEVEL1};
-    esp_err_t err = usb_host_install(&host);
+    TaskHandle_t daemon_handle;
+    s_host_install_result = ESP_FAIL;
+    if (xTaskCreatePinnedToCore(daemon_task, "usb_daemon", 4096,
+                               xTaskGetCurrentTaskHandle(), 2, &daemon_handle, 0) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
+    /* 安装完成后才注册客户端，调用方之后才允许打开板上 VBUS。 */
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    esp_err_t err = s_host_install_result;
     if (err != ESP_OK) { return err; }
     s_driver.callbacks = *callbacks;
     const usb_host_client_config_t client = {
@@ -195,16 +227,16 @@ esp_err_t xusb_host_start(const xusb_host_callbacks_t *callbacks)
         .async = {.client_event_callback = client_event, .callback_arg = &s_driver},
     };
     err = usb_host_client_register(&client, &s_driver.client);
-    if (err != ESP_OK) { usb_host_uninstall(); return err; }
-    TaskHandle_t client_handle;
-    if (xTaskCreate(client_task, "xusb_client", 6144, &s_driver, 5, &client_handle) != pdPASS) {
-        usb_host_client_deregister(s_driver.client);
+    if (err != ESP_OK) {
+        vTaskDelete(daemon_handle);
         usb_host_uninstall();
-        return ESP_ERR_NO_MEM;
+        return err;
     }
-    if (xTaskCreate(daemon_task, "usb_daemon", 4096, NULL, 4, NULL) != pdPASS) {
-        vTaskDelete(client_handle);
+    TaskHandle_t client_handle;
+    if (xTaskCreatePinnedToCore(client_task, "xusb_client", 6144, &s_driver,
+                               3, &client_handle, 0) != pdPASS) {
         usb_host_client_deregister(s_driver.client);
+        vTaskDelete(daemon_handle);
         usb_host_uninstall();
         return ESP_ERR_NO_MEM;
     }
